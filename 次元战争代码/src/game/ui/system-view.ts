@@ -1,7 +1,7 @@
 import type { GameState } from '../state.js';
 import type { GameAction } from '../runtime.js';
 import { paused, systemToken } from '../runtime.js';
-import { defaults, textSpeeds } from '../settings.js';
+import { clickFxLabels, clickFxStyles, defaults, textSpeeds, type ClickFxStyle } from '../settings.js';
 import { readRunSlot } from '../save-run.js';
 import { storyLibrary } from '../story/library.js';
 import { displaySceneTitle } from '../story/chapter-policy.js';
@@ -69,7 +69,7 @@ export class SystemView {
   render(state: GameState) {
     this.state = state;
     const s = state.system!, visible = paused(state);
-    for (const child of Array.from(this.root.children)) if (child instanceof HTMLElement && child !== this.layer && child.tagName !== 'AUDIO') child.inert = visible;
+    for (const child of Array.from(this.root.children)) if (child instanceof HTMLElement && child !== this.layer && child.tagName !== 'AUDIO' && child.dataset.uiFeedback !== 'true') child.inert = visible;
     if (visible && !this.showing) {
       this.priorFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
       this.priorTestId = this.priorFocus?.dataset.testid;
@@ -179,7 +179,13 @@ export class SystemView {
     select.dataset.testid = 'setting-text'; select.setAttribute('aria-label', '文字速度');
     for (const [index, ms] of textSpeeds.entries()) { const option = element('option', '', `${['很慢', '慢', '标准', '快', '很快'][index]} · ${ms}毫秒／字`); option.value = String(ms); select.append(option); }
     select.addEventListener('change', () => this.dispatch({ type: 'settings-change', data: { ...this.state!.settings!, textMs: Number(select.value) } }));
-    label.append(select); this.content.append(label, button('恢复默认设置', 'settings-defaults', () => this.dispatch({ type: 'settings-change', data: { ...defaults } })));
+    label.append(select);
+    const fxLabel = element('label', 'setting-row', '点击特效'), fxSelect = element('select');
+    fxSelect.dataset.testid = 'setting-click-fx'; fxSelect.setAttribute('aria-label', '点击特效');
+    for (const style of clickFxStyles) { const option = element('option', '', clickFxLabels[style]); option.value = style; fxSelect.append(option); }
+    fxSelect.addEventListener('change', () => this.dispatch({ type: 'settings-change', data: { ...this.state!.settings!, clickFx: fxSelect.value as ClickFxStyle } }));
+    fxLabel.append(fxSelect);
+    this.content.append(label, fxLabel, button('恢复默认设置', 'settings-defaults', () => this.dispatch({ type: 'settings-change', data: { ...defaults } })));
   }
   private syncSettings() {
     for (const key of ['bgm', 'sfx'] as const) {
@@ -187,6 +193,7 @@ export class SystemView {
       this.content.querySelector<HTMLOutputElement>(`[data-setting-value="${key}"]`)!.textContent = `${this.state!.settings![key]}%`;
     }
     this.content.querySelector<HTMLSelectElement>('[data-testid="setting-text"]')!.value = String(this.state!.settings!.textMs);
+    this.content.querySelector<HTMLSelectElement>('[data-testid="setting-click-fx"]')!.value = this.state!.settings!.clickFx;
   }
   dispose() { document.removeEventListener('keydown', this.keydown, true); this.layer.remove(); for (const e of Array.from(this.root.children)) if (e instanceof HTMLElement) e.inert = false; }
 }

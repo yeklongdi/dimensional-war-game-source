@@ -25,6 +25,8 @@ export const sfxBindings: Readonly<Record<string, string>> = assetBindings({
   fx_fail: '/assets/audio/sfx/fx_fail.wav', fx_heal: '/assets/audio/sfx/fx_heal.wav',
   fx_ward: '/assets/audio/sfx/fx_ward.wav', fx_down: '/assets/audio/sfx/fx_down.wav',
   fx_select: '/assets/audio/sfx/fx_select.wav',
+  ui_click: '/assets/audio/sfx/ui_click.wav', ui_confirm: '/assets/audio/sfx/ui_confirm.wav',
+  ui_cancel: '/assets/audio/sfx/ui_cancel.wav', ui_deny: '/assets/audio/sfx/ui_deny.wav',
 });
 export { backgroundBindings } from './backgrounds.js';
 export const textInterval = 30;

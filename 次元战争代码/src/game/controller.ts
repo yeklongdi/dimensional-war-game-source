@@ -27,6 +27,7 @@ import { LoopView } from './ui/loop-view.js';
 import type { LoopAction } from './loop/types.js';
 import { AppChrome } from './ui/app-chrome.js';
 import { SystemView } from './ui/system-view.js';
+import { UiFeedbackLayer } from './ui/ui-feedback.js';
 import { chooseAi } from './battle/ai.js';
 import { battleToken } from './battle/state-helpers.js';
 import type { Command, Envelope } from './battle/types.js';
@@ -53,6 +54,7 @@ export function mountPlayer(root: HTMLElement, search = new URLSearchParams(loca
   const audio = new AudioController((id, message) => play({ type: 'asset-failed', id, message }, audioScope));
   root.append(audio.element);
   const systemView = new SystemView(root, dispatch);
+  const uiFeedback = new UiFeedbackLayer(root, id => audio.playSfx(id), () => audio.unlock());
   const images = new ImageCache(decodeImage);
   const warmup = new StoryImageWarmup(images.load);
 
@@ -127,6 +129,11 @@ export function mountPlayer(root: HTMLElement, search = new URLSearchParams(loca
     state = transition.state;
     if (runChanged) { audio.resetSession(); audioScope = state.run; }
     audio.setSettings(state.settings!);
+    const prevClickFx = uiFeedback.currentStyle;
+    uiFeedback.setStyle(state.settings!.clickFx);
+    if (!force && prevClickFx !== state.settings!.clickFx && state.settings!.clickFx !== 'off') {
+      uiFeedback.previewOnSelector('[data-testid="setting-click-fx"]');
+    }
     const nextView = `${state.run}:${state.screen}`;
     if (viewKey !== nextView) {
       view?.dispose(); audio.stopSfx(); viewKey = nextView;
@@ -233,6 +240,6 @@ export function mountPlayer(root: HTMLElement, search = new URLSearchParams(loca
     if (battleTimer !== undefined) window.clearTimeout(battleTimer);
     document.removeEventListener('keydown', keydown, true); window.removeEventListener('storage', storageChanged);
     window.removeEventListener('blur', stopFast); document.removeEventListener('visibilitychange', visibilityChanged);
-    view?.dispose(); systemView.dispose(); audio.dispose(); images.dispose();
+    view?.dispose(); systemView.dispose(); uiFeedback.dispose(); audio.dispose(); images.dispose();
   };
 }

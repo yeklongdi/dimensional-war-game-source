@@ -26,13 +26,13 @@ describe('真正新游戏与独立恢复', () => {
   });
   it('已有进度的新游戏取消不变；确认清空进度但保留六槽和设置', async () => {
     const h = menuHarness(sampleV2('act1', 'a014')); await loadAuto(h); await h.system('open'); await h.system('save'); await h.system('pick-save', 1); await h.system('back'); await h.system('go-menu');
-    await h.system('settings'); await h.action({ type: 'settings-change', data: { version: 1, bgm: 17, sfx: 42, textMs: 60 } }); await h.system('back');
+    await h.system('settings'); await h.action({ type: 'settings-change', data: { version: 1, bgm: 17, sfx: 42, textMs: 60, clickFx: 'gold' } }); await h.system('back');
     const before = JSON.parse(h.m.values.get(saveKeyV3)!), identity = h.state.system!.activeRunId;
     await h.system('new'); expect(h.state.system!.panel).toBe('confirm'); await h.system('cancel'); expect(h.m.values.get(saveKeyV3)).toBe(JSON.stringify(before));
     await h.system('new'); await h.system('confirm'); const after = JSON.parse(h.m.values.get(saveKeyV3)!);
     expect(h.state.screen).toBe('story'); expect(h.state.sceneId).toBe('p001'); expect(h.state.flags).toEqual({}); expect(h.state.progress!.completedLevelIds).toEqual([]);
     expect(after.auto.data.checkpoint).toEqual({ kind: 'level', levelId: 'prologue_01', sceneId: 'p001' });
-    expect(after.manual).toEqual(before.manual); expect(h.state.settings).toEqual({ version: 1, bgm: 17, sfx: 42, textMs: 60 }); expect(h.state.system!.activeRunId).not.toBe(identity);
+    expect(after.manual).toEqual(before.manual); expect(h.state.settings).toEqual({ version: 1, bgm: 17, sfx: 42, textMs: 60, clickFx: 'gold' }); expect(h.state.system!.activeRunId).not.toBe(identity);
   });
   it('激活写失败保留旧活动状态和原档，取消不丢当前等待', async () => {
     const h = menuHarness(sampleV2()); await loadAuto(h); const waiting = h.state.waiting, auto = h.m.values.get(saveKeyV3);
@@ -104,7 +104,7 @@ describe('模态暂停、原等待与过期输入', () => {
     const h = menuHarness(); await h.system('new'); const raw = h.m.values.get(saveKeyV3);
     await h.system('open'); await h.system('load'); await h.system('back'); await h.system('settings');
     const wait = h.state.waiting, flags = h.state.flags, run = h.state.run;
-    await h.action({ type: 'settings-change', data: { version: 1, bgm: 0, sfx: 0, textMs: 10 } });
+    await h.action({ type: 'settings-change', data: { version: 1, bgm: 0, sfx: 0, textMs: 10, clickFx: 'off' } });
     expect(h.m.values.get(saveKeyV3)).toBe(raw); expect(h.state.waiting).toBe(wait); expect(h.state.flags).toBe(flags); expect(h.state.run).toBe(run);
   });
 });

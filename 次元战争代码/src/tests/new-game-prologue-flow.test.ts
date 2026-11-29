@@ -56,7 +56,7 @@ describe('T02 有进度的新游戏确认、取消与写入失败', () => {
     expect(h.state.sceneId).toBe('a014');
     await h.system('open'); await h.system('go-menu');
     await h.system('settings');
-    await h.action({ type: 'settings-change', data: { version: 1, bgm: 17, sfx: 42, textMs: 60 } });
+    await h.action({ type: 'settings-change', data: { version: 1, bgm: 17, sfx: 42, textMs: 60, clickFx: 'gold' } });
     await h.system('back');
     const beforeRaw = JSON.stringify(h.vault()), manualBefore = h.vault()!.manual;
     await h.system('new');
@@ -72,7 +72,7 @@ describe('T02 有进度的新游戏确认、取消与写入失败', () => {
     expect(h.state.flags).toEqual({});
     expect(h.auto().checkpoint).toEqual({ kind: 'level', levelId: 'prologue_01', sceneId: 'p001' });
     expect(h.vault()!.manual).toEqual(manualBefore);
-    expect(h.state.settings).toEqual({ version: 1, bgm: 17, sfx: 42, textMs: 60 });
+    expect(h.state.settings).toEqual({ version: 1, bgm: 17, sfx: 42, textMs: 60, clickFx: 'gold' });
   });
   it('写入失败保留旧状态与旧档，重试成功后才进入P001', async () => {
     const h = storyHarness(sampleV2('act1', 'a014'), sampleV2('act1', 'a014'));

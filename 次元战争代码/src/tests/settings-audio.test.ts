@@ -9,8 +9,18 @@ describe('设置独立校验与故障', () => {
     const m = memory('旧v2', '旧v1'), store = createSettingsStore(m.storage);
     expect(store.read()).toEqual({ data: defaults, message: '' }); expect(m.writes).toEqual([]);
   });
-  it.each([null, {}, { ...defaults, version: 2 }, { ...defaults, bgm: 101 }, { ...defaults, bgm: -1 }, { ...defaults, sfx: 3.5 }, { ...defaults, textMs: 5 }, { ...defaults, extra: true }])('损坏值%j采用默认并提示', value => {
+  it.each([null, {}, { ...defaults, version: 2 }, { ...defaults, bgm: 101 }, { ...defaults, bgm: -1 }, { ...defaults, sfx: 3.5 }, { ...defaults, textMs: 5 }, { ...defaults, clickFx: 'neon' }, { ...defaults, extra: true }])('损坏值%j采用默认并提示', value => {
     expect(readSettings(JSON.stringify(value))).toMatchObject({ data: defaults }); expect(readSettings(JSON.stringify(value)).message).toContain('损坏');
+  });
+  it('旧版4字段设置自动兼容并补全默认点击特效，切换3种样式与关闭均可持久保存', () => {
+    const legacyRaw = JSON.stringify({ version: 1, bgm: 40, sfx: 80, textMs: 60 });
+    expect(readSettings(legacyRaw)).toEqual({ data: { version: 1, bgm: 40, sfx: 80, textMs: 60, clickFx: 'gold' }, message: '' });
+    const m = memory('原v2', '原v1'), store = createSettingsStore(m.storage);
+    for (const clickFx of ['gold', 'ice', 'diamond', 'off'] as const) {
+      const next = { ...defaults, clickFx };
+      expect(store.write(next)).toBe('');
+      expect(createSettingsStore(m.storage).read().data.clickFx).toBe(clickFx);
+    }
   });
   it('设置读写失败准确提示，不接触游戏档', () => {
     const m = memory('旧v2', '旧v1'), original = new Map(m.values);
