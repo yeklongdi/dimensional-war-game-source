@@ -4,6 +4,7 @@ import { feedbackCues, unitAnchor } from '../battle/feedback.js';
 import { FeedbackTimeline } from '../battle/feedback-timeline.js';
 import { sfxFor } from '../battle/feedback-sfx.js';
 import type { UnitReaction } from '../battle/render.js';
+import { PixelFxStage, type FxAnchor } from './pixelfx/stage.js';
 
 /** 表现层的 Canvas 覆盖层：读取规则事件，画受击闪白、粒子、伤害数字与克制震屏。 */
 type Spark = { x: number; y: number; vx: number; vy: number; born: number; life: number; size: number; color: string };
@@ -34,6 +35,7 @@ function damageText(cue: Extract<FeedbackCue, { kind: 'impact' }>) {
 
 export class BattleFx {
   private readonly timeline = new FeedbackTimeline(reducedMotion);
+  private readonly pixels = new PixelFxStage();
   private readonly ctx: CanvasRenderingContext2D | null;
   private sparks: Spark[] = [];
   private floats: Float[] = [];
@@ -52,10 +54,10 @@ export class BattleFx {
   private readonly base: HTMLCanvasElement;
   private readonly sfx: (id: string) => void;
   private readonly repaint: () => void;
-  private readonly external?: { now: () => number; anchor: typeof unitAnchor };
+  private readonly external?: { now: () => number; anchor: (state: BattleState, id: string) => FxAnchor | undefined };
 
   constructor(canvas: HTMLCanvasElement, base: HTMLCanvasElement, sfx: (id: string) => void, repaint: () => void = () => {},
-    external?: { now: () => number; anchor: typeof unitAnchor }) {
+    external?: { now: () => number; anchor: (state: BattleState, id: string) => FxAnchor | undefined }) {
     this.canvas = canvas; this.base = base; this.sfx = sfx; this.repaint = repaint;
     this.ctx = canvas.getContext('2d');
     this.external = external;
@@ -98,6 +100,7 @@ export class BattleFx {
 
   private clearVisuals() {
     const moved = this.recoils.length > 0;
+    this.pixels.clear();
     this.sparks = []; this.floats = []; this.rings = []; this.sweeps = [];
     this.recoils = [];
     this.shakeUntil = 0; this.holdStart = 0; this.holdUntil = 0;
@@ -108,6 +111,13 @@ export class BattleFx {
       this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     }
     if (moved) this.repaint();
+  }
+
+  /** 是否仍有尚未淡出完毕的像素余烟、跳字、受击形变或震屏。 */
+  hasActiveVisuals(now = this.external?.now() ?? performance.now()): boolean {
+    return this.pixels.hasActive() || this.sweeps.length > 0 || this.rings.length > 0
+      || this.sparks.length > 0 || this.floats.length > 0 || this.recoils.length > 0
+      || now < this.holdUntil || now < this.shakeUntil;
   }
 
   /** 当前帧的受击形变；命中瞬间及其后的顿帧都保持同一姿态。 */
@@ -138,21 +148,22 @@ export class BattleFx {
     this.ensureFrame();
     const now = this.external?.now() ?? performance.now(), reduced = reducedMotion();
     const anchor = this.external?.anchor ?? unitAnchor;
+    const actor = 'actor' in cue ? anchor(state, cue.actor) : undefined;
     const target = 'target' in cue ? anchor(state, cue.target) : undefined;
+    // 正常模式下使用 2× pixelfx 双缓冲完全替代旧几何直线/圆环/圆点；减动效模式保留简洁圆环。
+    if (!reduced) this.pixels.spawnFromCue(cue, actor, target, now);
     if (cue.kind === 'swing') {
-      const actor = anchor(state, cue.actor);
-      if (!actor || !target) return;
+      if (!actor || !target || !reduced) return;
       const miss = !cue.hit, spread = miss ? 26 : 8;
       const dx = target.x - actor.x, dy = target.y - actor.y, len = Math.hypot(dx, dy) || 1;
       this.sweeps.push({ ax: actor.x, ay: actor.y,
         bx: target.x + (miss ? (-dy / len) * spread : 0), by: target.y + (miss ? (dx / len) * spread : 0),
-        born: now, life: reduced ? 90 : 170, color: styleColors[cue.style], width: cue.style === 'fist' ? 5 : 2.5, dashed: cue.style === 'ranged' });
+        born: now, life: 90, color: styleColors[cue.style], width: cue.style === 'fist' ? 5 : 2.5, dashed: cue.style === 'ranged' });
       return;
     }
     if (!target) return;
     if (cue.kind === 'impact') {
       const color = colors[cue.element], big = cue.critical;
-      const actor = anchor(state, cue.actor);
       if (!reduced && actor && cue.reduction !== 'immune') {
         const dx = target.x - actor.x, dy = target.y - actor.y, len = Math.hypot(dx, dy) || 1;
         this.recoils = this.recoils.filter(item => item.id !== cue.target);
@@ -160,39 +171,34 @@ export class BattleFx {
       }
       // 顿帧：命中瞬间冻结表现时间轴，闪白与后仰保持定格，不冻结点击与菜单。
       if (!reduced) { this.holdStart = now; this.holdUntil = now + (big ? 110 : 70); }
-      this.rings.push({ x: target.x, y: target.y, born: now, life: reduced ? 140 : big ? 320 : 220, radius: big ? 34 : 24, color: big ? '#ffe9a8' : color, width: big ? 4 : 2 });
+      if (reduced) {
+        this.rings.push({ x: target.x, y: target.y, born: now, life: 140, radius: big ? 34 : 24, color: big ? '#ffe9a8' : color, width: big ? 4 : 2 });
+      }
       const stack = this.floats.filter(item => item.x === target.x && now - item.born < 250).length;
       this.floats.push({ x: target.x, y: target.y - 18 - stack * 14, born: now, life: reduced ? 520 : 720,
         text: damageText(cue), color: cue.reduction === 'immune' ? '#cfd6df' : big ? '#ffe08a' : color, size: big ? 24 : 18 });
-      if (!reduced) for (let i = 0; i < (big ? 14 : 8); i++) {
-        const angle = Math.random() * Math.PI * 2, speed = 0.05 + Math.random() * 0.09;
-        this.sparks.push({ x: target.x, y: target.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 0.02, born: now,
-          life: 260 + Math.random() * 200, size: 1.6 + Math.random() * 2, color });
-      }
       if (big) this.shake(now, 220, 6);
       return;
     }
     if (cue.kind === 'save') {
-      this.rings.push({ x: target.x, y: target.y, born: now, life: reduced ? 160 : 300, radius: 30,
-        color: cue.success ? '#8fe3ff' : '#9aa4b2', width: cue.success ? 3 : 1.5 });
+      if (reduced) {
+        this.rings.push({ x: target.x, y: target.y, born: now, life: 160, radius: 30,
+          color: cue.success ? '#8fe3ff' : '#9aa4b2', width: cue.success ? 3 : 1.5 });
+      }
       if (!cue.success) this.floats.push({ x: target.x, y: target.y - 16, born: now, life: 520, text: '豁免失败', color: '#c8ced8', size: 13 });
       return;
     }
     if (cue.kind === 'heal') {
       this.floats.push({ x: target.x, y: target.y - 16, born: now, life: reduced ? 560 : 820, text: `+${cue.amount}`, color: '#8ee6a8', size: 20 });
-      this.rings.push({ x: target.x, y: target.y, born: now, life: reduced ? 180 : 420, radius: 26, color: '#8ee6a8', width: 2 });
-      if (!reduced) for (let i = 0; i < 8; i++) {
-        this.sparks.push({ x: target.x + (Math.random() - 0.5) * 26, y: target.y + 14, vx: (Math.random() - 0.5) * 0.03, vy: -0.05 - Math.random() * 0.05,
-          born: now, life: 500 + Math.random() * 300, size: 1.8, color: '#b8f5c6' });
-      }
+      if (reduced) this.rings.push({ x: target.x, y: target.y, born: now, life: 180, radius: 26, color: '#8ee6a8', width: 2 });
       return;
     }
     if (cue.kind === 'ward') {
-      this.rings.push({ x: target.x, y: target.y, born: now, life: reduced ? 220 : 520, radius: 30, color: '#8fb8ff', width: 2.5 });
+      if (reduced) this.rings.push({ x: target.x, y: target.y, born: now, life: 220, radius: 30, color: '#8fb8ff', width: 2.5 });
       this.floats.push({ x: target.x, y: target.y - 16, born: now, life: reduced ? 520 : 760, text: cue.amount > 0 ? `护盾 +${cue.amount}` : '防护', color: '#a8c6ff', size: 14 });
       return;
     }
-    this.rings.push({ x: target.x, y: target.y, born: now, life: reduced ? 200 : 420, radius: 28, color: '#7d8590', width: 2 });
+    if (reduced) this.rings.push({ x: target.x, y: target.y, born: now, life: 200, radius: 28, color: '#7d8590', width: 2 });
     this.floats.push({ x: target.x, y: target.y - 16, born: now, life: reduced ? 560 : 800,
       text: cue.status === 'dead' ? '死亡' : cue.status === 'defeated' ? '击败' : '昏迷', color: '#c8ced8', size: 14 });
   }
@@ -212,9 +218,11 @@ export class BattleFx {
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     const logicalW = Number(this.canvas.dataset?.logicalWidth) || 672;
     const ratio = (this.canvas.width || logicalW) / logicalW;
+    const logicalH = Math.round((this.canvas.height || 480) / ratio);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     // 顿帧期间时间停在命中帧，所有特效与后仰姿态保持不动。
     const frameNow = now < this.holdUntil ? this.holdStart : now;
+    this.pixels.render(ctx, logicalW, logicalH, frameNow);
     this.sweeps = this.sweeps.filter(s => this.drawSweep(ctx, s, frameNow));
     this.rings = this.rings.filter(r => this.drawRing(ctx, r, frameNow));
     this.sparks = this.sparks.filter(s => this.drawSpark(ctx, s, frameNow));
@@ -226,7 +234,7 @@ export class BattleFx {
       const rest = (this.shakeUntil - now) / 220, power = this.shakePower * Math.min(1, rest);
       this.base.style.transform = `translate(${(Math.random() - 0.5) * power}px, ${(Math.random() - 0.5) * power}px)`;
     } else if (this.base.style.transform) this.base.style.transform = '';
-    if (!this.external && (this.sweeps.length || this.rings.length || this.sparks.length || this.floats.length || this.recoils.length || now < this.holdUntil)) {
+    if (!this.external && this.hasActiveVisuals(now)) {
       this.frame = requestAnimationFrame(this.tick);
     }
   };

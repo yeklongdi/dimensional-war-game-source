@@ -49,7 +49,10 @@ export class BattleChoreography {
     this.resizeLayer(672, 480);
     this.fx = new BattleFx(fxLayer, base, sfx, () => {}, { now: () => this.clock.now(), anchor: (state, id) => {
       const unit = state.units.find(unit => unit.id === id);
-      return unit ? { x: unit.position.col * 96 + 48, y: unit.position.row * 96 + TOP_PAD - 38, radius: 24, name: unit.name } : undefined;
+      if (!unit) return undefined;
+      // 显式提供浮现小人的躯干中心与脚底坐标，保证像素特效从小人手部／身体／脚底释放，不从西洋棋底座发出。
+      const footY = unit.position.row * 96 + TOP_PAD - 2;
+      return { x: unit.position.col * 96 + 48, y: footY - 36, footY, radius: 24, name: unit.name };
     } });
     this.assets = new ChessAssets(() => {
       if (this.disposed) return;
@@ -197,16 +200,20 @@ export class BattleChoreography {
         this.fx.playCue(cue, this.state!); this.played.push(cue.seq);
       }
       if (elapsed >= this.plan.length) {
-        this.plan = undefined; this.before = undefined; this.fx.clear(); this.setLocked(false);
+        // 主爆发与操作锁定按原节奏结束，保留像素余烟在后台自然淡出，不提前硬清屏。
+        this.plan = undefined; this.before = undefined; this.setLocked(false);
+        this.fx.paintAt(now);
         queueMicrotask(() => { if (!this.disposed) this.idle(); });
       } else this.fx.paintAt(now);
       this.repaint();
-    } else if (this.selected && now - this.selectedAt < 380) {
-      this.repaint();
+    } else {
+      if (this.fx.hasActiveVisuals(now)) this.fx.paintAt(now);
+      if (this.selected && now - this.selectedAt < 380) this.repaint();
     }
     this.paintPeople();
     const selected = this.state?.units.find(unit => unit.id === this.selected);
-    if (this.plan || (selected?.status === 'active' && now - this.selectedAt < 380)) this.requestFrame();
+    const fxTrailing = this.fx.hasActiveVisuals(now);
+    if (this.plan || fxTrailing || (selected?.status === 'active' && now - this.selectedAt < 380)) this.requestFrame();
     else if (selected?.status === 'active' && !reducedMotion()) {
       this.idleTimer = window.setTimeout(() => { this.repaint(); this.requestFrame(); }, 100 / this.clock.speed);
     }
