@@ -138,7 +138,9 @@ export class BattleFx {
   dispose() { this.disposed = true; this.clear(); }
 
   /** 棋子演出由同一个虚拟时钟驱动人物、特效与音效；传统调试棋盘仍走 sync。 */
-  playCue(cue: FeedbackCue, state: BattleState) { this.play(cue, state, sfxFor(cue)); }
+  playCue(cue: FeedbackCue, state: BattleState, sound: string | null = sfxFor(cue) ?? null) {
+    this.play(cue, state, sound ?? undefined);
+  }
   paintAt(now: number) { this.tick(now); }
   poseTime(now: number) { return now < this.holdUntil ? this.holdStart : now; }
 

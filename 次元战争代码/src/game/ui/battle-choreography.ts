@@ -196,8 +196,8 @@ export class BattleChoreography {
     if (this.plan) {
       const elapsed = now - this.started;
       while (this.cueIndex < this.plan.cues.length && this.plan.cues[this.cueIndex]!.at <= elapsed) {
-        const { cue } = this.plan.cues[this.cueIndex++]!;
-        this.fx.playCue(cue, this.state!); this.played.push(cue.seq);
+        const { cue, sound } = this.plan.cues[this.cueIndex++]!;
+        this.fx.playCue(cue, this.state!, sound); this.played.push(cue.seq);
       }
       if (elapsed >= this.plan.length) {
         // 主爆发与操作锁定按原节奏结束，保留像素余烟在后台自然淡出，不提前硬清屏。

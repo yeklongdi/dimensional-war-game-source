@@ -3,7 +3,10 @@ import { createSettingsStore, defaults, readSettings, settingsKey } from '../gam
 import { memory } from './map-save-helpers.js';
 import { AudioController } from '../game/audio.js';
 
-vi.mock('../game/story/config.js', () => ({ bgmBindings: { one: '/one.wav', two: '/two.wav' }, sfxBindings: { effect: '/effect.wav' } }));
+vi.mock('../game/story/config.js', () => ({
+  bgmBindings: { one: '/one.wav', two: '/two.wav' },
+  sfxBindings: { effect: '/effect.wav', fx_down: '/down.wav', ui_click: '/click.wav', ui_confirm: '/confirm.wav', sfx_metal_collision: '/metal.wav' },
+}));
 describe('设置独立校验与故障', () => {
   it('默认五档基准，不因查看而写盘', () => {
     const m = memory('旧v2', '旧v1'), store = createSettingsStore(m.storage);
@@ -35,6 +38,7 @@ describe('设置独立校验与故障', () => {
 
 class FakeAudio {
   paused = true; volume = 0; src = ''; loop = false; preload = ''; onerror: (() => void) | null = null;
+  ended = false; onended: (() => void) | null = null;
   dataset: Record<string, string> = {};
   getAttribute(name: string) { return name === 'src' ? this.src || null : null; }
   removeAttribute(name: string) { if (name === 'src') this.src = ''; }
@@ -73,5 +77,42 @@ describe('用户音量和淡入淡出包络分离', () => {
   it('释放后旧淡入回调不恢复音频', async () => {
     const audio = new AudioController(() => {}); audio.unlock(); audio.setBgm('one'); await tick(200); audio.dispose(); await tick(1000);
     expect(bgm.paused).toBe(true); expect(bgm.src).toBe('');
+  });
+  it('八路全满时低优先级点击不会抢掉倒地音，已结束的实例可以复用', () => {
+    const audio = new AudioController(() => {}); audio.unlock();
+    for (let i = 0; i < 8; i++) audio.playSfx('fx_down');
+    audio.playSfx('ui_click');
+    expect(sounds).toHaveLength(8); expect(sounds.every(sound => sound.src === '/down.wav')).toBe(true);
+    sounds[2]!.ended = true; sounds[2]!.onended!(); audio.playSfx('ui_click');
+    expect(sounds).toHaveLength(8); expect(sounds[2]!.src).toBe('/click.wav');
+    audio.playSfx('fx_down'); expect(sounds.every(sound => sound.src === '/down.wav')).toBe(true);
+  });
+  it('跨场景确认音可以播完，后台与静音会释放短音，恢复时不补播', () => {
+    const audio = new AudioController(() => {}); audio.unlock(); audio.playSfx('effect'); audio.playSfx('ui_confirm');
+    audio.resetSession(true); expect(sounds.map(sound => sound.paused)).toEqual([true, false]);
+    Object.assign(document, { hidden: true }); audio.stopSfx(); audio.playSfx('effect');
+    expect(sounds.every(sound => sound.paused)).toBe(true);
+    Object.assign(document, { hidden: false }); audio.playSfx('effect');
+    audio.setSettings({ ...defaults, sfx: 0 }); audio.playSfx('ui_confirm'); audio.setSettings(defaults);
+    expect(sounds.every(sound => sound.paused)).toBe(true);
+  });
+  it('仅仓库碰撞短暂压低正在播放的配乐3.5分贝，半秒恢复玩家设置', async () => {
+    const audio = new AudioController(() => {}); audio.unlock(); audio.setBgm('one'); await tick(500);
+    audio.playSfx('effect'); await tick(610); expect(bgm.volume).toBeCloseTo(.65);
+    audio.playSfx('sfx_metal_collision'); await tick(690); expect(bgm.volume).toBeCloseTo(.65 * 10 ** (-3.5 / 20), 5);
+    audio.setSettings({ ...defaults, bgm: 35 }); expect(bgm.volume).toBeCloseTo(.35 * 10 ** (-3.5 / 20), 5);
+    await tick(1110); expect(bgm.volume).toBeCloseTo(.35);
+    audio.setSettings({ ...defaults, bgm: 35, sfx: 0 }); audio.playSfx('sfx_metal_collision'); await tick(1200);
+    expect(bgm.volume).toBeCloseTo(.35);
+  });
+  it('被抢占的旧播放如果稍后拒绝，不会释放已复用的声道', async () => {
+    const audio = new AudioController(() => {}); audio.unlock();
+    let reject!: () => void;
+    vi.spyOn(FakeAudio.prototype, 'play').mockImplementationOnce(() => new Promise<void>((_, no) => { reject = no; }));
+    try {
+      for (let i = 0; i < 8; i++) audio.playSfx('ui_click');
+      audio.playSfx('fx_down'); reject(); await tick(0); audio.stopSfx();
+      expect(sounds[0]!.src).toBe('/down.wav'); expect(sounds[0]!.paused).toBe(true);
+    } finally { vi.restoreAllMocks(); }
   });
 });

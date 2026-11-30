@@ -1,5 +1,6 @@
 import overridesJson from '../../content/overrides.json';
 import audioMapJson from '../../content/audio-map.json';
+import sfxMapJson from '../../content/sfx-map.json';
 import { assetBindings } from '../asset-url.js';
 import { staticBindings } from '../visual/static-portraits.js';
 
@@ -13,21 +14,7 @@ type Overrides = {
 };
 export const overrides: Overrides = { ...overridesJson, portraits: { ...assetBindings(overridesJson.portraits), ...staticBindings } };
 export const bgmBindings: Readonly<Record<string, string>> = assetBindings(audioMapJson);
-/** 战斗打击反馈音效：本地程序合成，缺失时 AudioController 静默跳过。 */
-export const sfxBindings: Readonly<Record<string, string>> = assetBindings({
-  fx_whiff: '/assets/audio/sfx/fx_whiff.wav', fx_punch: '/assets/audio/sfx/fx_punch.wav',
-  fx_blade: '/assets/audio/sfx/fx_blade.wav', fx_arrow: '/assets/audio/sfx/fx_arrow.wav',
-  fx_cast: '/assets/audio/sfx/fx_cast.wav', fx_fire: '/assets/audio/sfx/fx_fire.wav',
-  fx_frost: '/assets/audio/sfx/fx_frost.wav', fx_spark: '/assets/audio/sfx/fx_spark.wav',
-  fx_acid: '/assets/audio/sfx/fx_acid.wav', fx_force: '/assets/audio/sfx/fx_force.wav',
-  fx_necrotic: '/assets/audio/sfx/fx_necrotic.wav', fx_radiant: '/assets/audio/sfx/fx_radiant.wav',
-  fx_crit: '/assets/audio/sfx/fx_crit.wav', fx_save: '/assets/audio/sfx/fx_save.wav',
-  fx_fail: '/assets/audio/sfx/fx_fail.wav', fx_heal: '/assets/audio/sfx/fx_heal.wav',
-  fx_ward: '/assets/audio/sfx/fx_ward.wav', fx_down: '/assets/audio/sfx/fx_down.wav',
-  fx_select: '/assets/audio/sfx/fx_select.wav',
-  ui_click: '/assets/audio/sfx/ui_click.wav', ui_confirm: '/assets/audio/sfx/ui_confirm.wav',
-  ui_cancel: '/assets/audio/sfx/ui_cancel.wav', ui_deny: '/assets/audio/sfx/ui_deny.wav',
-});
+export const sfxBindings: Readonly<Record<string, string>> = assetBindings(sfxMapJson);
 export { backgroundBindings } from './backgrounds.js';
 export const textInterval = 30;
 export type Slot = 'far-left' | 'left' | 'center' | 'right' | 'far-right';

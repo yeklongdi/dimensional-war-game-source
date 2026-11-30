@@ -123,11 +123,16 @@ export function mountPlayer(root: HTMLElement, search = new URLSearchParams(loca
   function commit(transition: RuntimeTransition, force = false) {
     if (!force && state === transition.state) return;
     const runChanged = force || state.run !== transition.state.run;
+    const skipping = Boolean(state.fastForward || transition.state.fastForward);
+    const sceneChanged = state.screen !== transition.state.screen || state.actId !== transition.state.actId
+      || state.sceneId !== transition.state.sceneId;
+    if (runChanged) audio.resetSession(true);
+    else if (sceneChanged || (!state.fastForward && transition.state.fastForward)) audio.stopSfx(true);
     if (runChanged) defeatMenuRevision = undefined;
     if (!state.battle?.result && transition.state.postBattle && transition.state.battle?.result?.outcome === 'lose'
       && transition.state.system?.panel === 'load') defeatMenuRevision = transition.state.system.uiRevision;
     state = transition.state;
-    if (runChanged) { audio.resetSession(); audioScope = state.run; }
+    if (runChanged) audioScope = state.run;
     audio.setSettings(state.settings!);
     const prevClickFx = uiFeedback.currentStyle;
     uiFeedback.setStyle(state.settings!.clickFx);
@@ -136,7 +141,7 @@ export function mountPlayer(root: HTMLElement, search = new URLSearchParams(loca
     }
     const nextView = `${state.run}:${state.screen}`;
     if (viewKey !== nextView) {
-      view?.dispose(); audio.stopSfx(); viewKey = nextView;
+      view?.dispose(); viewKey = nextView;
       const scope = state.run;
       if (state.screen === 'story') view = new PlayerView(root, action => play(action, scope), () => audio.unlock(), () => {
         if (state.run !== scope) return;
@@ -170,7 +175,7 @@ export function mountPlayer(root: HTMLElement, search = new URLSearchParams(loca
     warmup.update(state, storyLibrary);
     for (const effect of transition.effects) {
       if (effect.kind === 'bgm') audio.setBgm(effect.id);
-      else if (effect.kind === 'sfx') audio.playSfx(effect.id);
+      else if (effect.kind === 'sfx' && !skipping) audio.playSfx(effect.id);
       else if (effect.kind === 'warn' && !printedWarnings.has(effect.key)) {
         printedWarnings.add(effect.key); console.warn(`[次元战争:${effect.key}] ${effect.message}`);
       }
@@ -230,7 +235,10 @@ export function mountPlayer(root: HTMLElement, search = new URLSearchParams(loca
     if (event.key === settingsKey) { /* 偏好不自动覆盖当前窗口正在调节的值，刷新时读取最新持久设置。 */ }
   };
   const stopFast = () => { const action = currentForwardAction(state, 'stop'); if (action) dispatch(action); };
-  const visibilityChanged = () => { if (document.hidden) stopFast(); syncBattleClock(); };
+  const visibilityChanged = () => {
+    if (document.hidden) { audio.stopSfx(); stopFast(); }
+    syncBattleClock();
+  };
   document.addEventListener('keydown', keydown, true); window.addEventListener('storage', storageChanged);
   window.addEventListener('blur', stopFast); document.addEventListener('visibilitychange', visibilityChanged);
   commit(initial, true);

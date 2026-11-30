@@ -61,6 +61,24 @@ describe('棋上人物与现有打击反馈同步', () => {
     const impacts = plan.cues.filter(item => item.cue.kind === 'impact');
     expect(impacts).toHaveLength(3); expect(new Set(impacts.map(item => item.at)).size).toBe(1);
     expect(new Set(plan.cues.filter(item => item.cue.kind === 'save').map(item => item.at)).size).toBe(1);
+    expect(plan.cues.filter(item => item.sound).map(item => item.sound)).toEqual(['fx_fail', 'fx_acid']);
+  });
+  it('不同命中拍即使使用相同音色也各响一次', () => {
+    const { before, after } = strike(), first = after.log.slice(before.log.length);
+    const last = after.log.at(-1)!.seq;
+    const second = first.map((event, index) => ({ ...event, seq: last + 1 + index }));
+    const plan = planChessPerformance({ ...after, log: [...after.log, ...second] }, [...first, ...second])!;
+    expect(plan.cues.filter(item => item.sound === 'fx_fist_impact').map(item => item.at)).toEqual([460, 1200]);
+    expect(plan.cues.filter(item => item.sound === 'fx_punch').map(item => item.at)).toEqual([290, 1030]);
+  });
+  it('用真实长剑攻击验证破风到接触间隔与试听的170毫秒一致', () => {
+    const before = patchUnit(chessSampleGame('melee', 1).battle, 'hero', {
+      attacks: [{ id: 'longsword', name: '长剑', kind: 'melee', bonus: 5, reach: 1, damage: '1d6+2', damageType: 'slashing' }],
+    });
+    const after = command(before, { kind: 'attack', actor: 'hero', target: 'black_a', attackId: 'longsword', resource: 'action' });
+    const plan = planChessPerformance(after, after.log.slice(before.log.length))!;
+    expect(plan.cues.filter(item => item.sound).map(({ at, sound }) => [at, sound]).slice(0, 2))
+      .toEqual([[290, 'fx_sword_swing'], [460, 'fx_sword_impact']]);
   });
   it('免疫目标显示豁免／免疫反馈，人物保持站立而不冒充受伤', () => {
     const before = patchUnit(chessSampleGame('area', 2).battle, 'black_a', { immunities: ['acid'] });
@@ -77,6 +95,7 @@ describe('棋上人物与现有打击反馈同步', () => {
     const down = plan.poses.find(pose => pose.actor === 'black_a' && pose.pose === 'down')!;
     expect(poseAt(plan, 'black_a', down.at + down.length - 1)).toMatchObject({ pose: 'down', frame: 3 });
     expect(plan.length).toBeGreaterThan(down.at + down.length);
+    expect(plan.cues.find(item => item.sound === 'fx_down')!.at).toBe(down.at);
     expect(after.units[1]?.status).toBe('defeated');
   });
   it('进入已有战斗不会为先攻、移动和回合记录播放攻击动画', () => {
@@ -95,6 +114,7 @@ describe('棋上人物与现有打击反馈同步', () => {
     const impact = plan.cues.find(item => item.cue.kind === 'impact')!;
     expect(poseAt(plan, 'hero', impact.at).pose).toBe('cast');
     expect(poseAt(plan, 'black_b', impact.at).pose).toBe('hurt');
+    expect(impact.sound).toBe('fx_arrow_impact');
   });
   it('选中音效 fx_select 已登记为本地战斗音效', async () => {
     const { sfxBindings } = await import('../game/story/config.js');

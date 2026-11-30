@@ -1,11 +1,12 @@
 import { feedbackCues } from './feedback.js';
+import { sfxFor } from './feedback-sfx.js';
 import type { FeedbackCue } from './feedback.js';
 import type { BattleEvent, BattleState, Unit } from './types.js';
 
 export type ChessPose = 'appear' | 'idle' | 'attack' | 'cast' | 'hurt' | 'down';
 export type PoseSpan = { actor: string; pose: ChessPose; at: number; length: number; facing?: string };
 export type ChessPerformance = {
-  participants: string[]; poses: PoseSpan[]; cues: { cue: FeedbackCue; at: number }[]; length: number;
+  participants: string[]; poses: PoseSpan[]; cues: { cue: FeedbackCue; at: number; sound: string | null }[]; length: number;
   changes: { target: string; at: number; hp?: number; tempHp?: number; status?: Unit['status'] }[];
 };
 
@@ -56,8 +57,16 @@ export function planChessPerformance(state: BattleState, events: readonly Battle
     if (cue.kind === 'down') span(cue.target, 'down', hit + 180, 480);
     return { cue, at: hit + (cue.kind === 'down' ? 180 : 0) };
   });
+  // 同一动作在同一拍只奏一次同种声音；每个目标的动画和数值照常按原指令更新。
+  const played = new Set<string>();
+  const timedCues = scheduled.sort((a, b) => a.at - b.at).map(item => {
+    const id = sfxFor(item.cue), key = item.at + ':' + id;
+    const sound = id && !played.has(key) ? id : null;
+    if (sound) played.add(key);
+    return { ...item, sound };
+  });
   for (const actor of participants) poses.unshift({ actor, pose: 'appear', at: 0, length: 160 });
-  return { participants: [...participants], poses, cues: scheduled.sort((a, b) => a.at - b.at), changes,
+  return { participants: [...participants], poses, cues: timedCues, changes,
     length: Math.max(1320, ...scheduled.map(item => item.at + 860), ...poses.map(item => item.at + item.length + 220)) };
 }
 

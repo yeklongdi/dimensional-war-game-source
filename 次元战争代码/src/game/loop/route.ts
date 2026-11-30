@@ -49,11 +49,19 @@ export function recordLoopStoryScene(state: GameState): void {
   if (loop?.storyScene && scene && loop.storyScene !== scene) state.postPrologue = { ...loop, storyScene: scene };
 }
 
+function timeAdvanced(transition: LoopTransition): LoopTransition {
+  return { ...transition, effects: [...transition.effects, { kind: 'sfx', id: 'daily_advance' }] };
+}
+
 function afterLoopChange(state: GameState, before: LoopCheckpoint, after: LoopCheckpoint, library: StoryLibrary, intent?: LoopIntent) {
   const overnights = before.phase.kind === 'city' && (before.day !== after.day || after.phase.kind === 'crisis'
     || (after.phase.kind === 'interlude' && after.phase.moment === 'night'));
-  return overnights && vtuberNightPending(state.flags)
+  const transition = overnights && vtuberNightPending(state.flags)
     ? enterSavedStory(state, after, 'v102', library) : resumeLoop(state, after, library, intent);
+  const canSpend = before.phase.kind === 'city' || (before.phase.kind === 'deploy' && before.phase.encounter === 'patrol');
+  const spent = before.slot !== after.slot || before.day !== after.day || after.phase.kind === 'crisis'
+    || (after.phase.kind === 'interlude' && after.phase.moment === 'night');
+  return canSpend && spent ? timeAdvanced(transition) : transition;
 }
 
 export function finishLoopStory(state: GameState, library: StoryLibrary): LoopTransition {
@@ -105,7 +113,7 @@ export function reduceLoopRoute(state: GameState, action: LoopAction, library: S
   const { intent } = action;
   if (loop.storyScene || meetingDue(loop, state.flags)) return resumeLoop(state, loop, library);
   if (intent.kind === 'skip_day' && meetingDue({ ...loop, slot: 'night' }, state.flags))
-    return resumeLoop(state, { ...loop, slot: 'night' }, library);
+    return timeAdvanced(resumeLoop(state, { ...loop, slot: 'night' }, library));
   if (intent.kind === 'deploy') {
     if (loop.phase.kind !== 'deploy' || (intent.withLink && loop.linkUses < 1)) return reject('当前阵容不可出战');
     const session = (state.battleSerial ?? 0) + 1;
@@ -117,7 +125,7 @@ export function reduceLoopRoute(state: GameState, action: LoopAction, library: S
     const event = visibleEvents(loop, location, state.flags).find(candidate => candidate.id === intent.id);
     if (event?.id === 'thief_bond1') return enterSavedStory(state, loop, 't101', library);
     // 剧情入口按一次行动结算：先推进时段，结束后回到已经消耗过时段的循环节点。
-    if (event?.story) return enterLoopStory(state, advanceSlot(loop), event.story.actId, event.story.sceneId, library);
+    if (event?.story) return timeAdvanced(enterLoopStory(state, advanceSlot(loop), event.story.actId, event.story.sceneId, library));
   }
   const next = advanceLoop(loop, intent, location, state.flags);
   if (!next) return reject('当前无法执行该行动');

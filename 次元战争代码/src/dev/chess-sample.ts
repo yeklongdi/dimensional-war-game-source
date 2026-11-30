@@ -87,7 +87,7 @@ function reset(next: ChessScenario) {
   draw(); schedule();
 }
 
-const visibility = () => { if (!document.hidden) schedule(); };
+const visibility = () => { if (document.hidden) audio.stopSfx(); else schedule(); };
 document.addEventListener('visibilitychange', visibility);
 reset('melee');
 import.meta.hot?.dispose(() => {

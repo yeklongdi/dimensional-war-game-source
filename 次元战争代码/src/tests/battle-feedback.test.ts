@@ -272,7 +272,7 @@ describe('音效映射与播放', () => {
     fx.sync({ ...battle, log: [] });
     fx.sync(battle);
     flush();
-    expect(played).toEqual(['fx_punch', 'fx_blade']);
+    expect(played).toEqual(['fx_punch', 'fx_fist_impact']);
     fx.sync(battle);
     flush();
     expect(played).toHaveLength(2);
